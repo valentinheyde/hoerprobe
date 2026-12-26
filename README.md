@@ -39,4 +39,8 @@ Aufnahme fest (in Spotify: Teilen → Songlink kopieren, die Zeichen nach `/trac
 ## Stand
 
 2026-12-26: gebaut und im unsichtbaren Browser mit nachgestelltem Spotify durchgespielt.
-Noch nicht mit echtem Spotify-Konto getestet, noch nicht veröffentlicht.
+Noch nicht mit echtem Spotify-Konto getestet.
+
+Online seit 2026-12-26 unter <https://valentinheyde.github.io/hoerprobe/> (GitHub Pages,
+öffentliches Repo `valentinheyde/hoerprobe`). Jeder Push auf `main` veröffentlicht nach
+etwa einer Minute den neuen Stand.
