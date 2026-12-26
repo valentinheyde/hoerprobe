@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Hörprobe</title>
+<style>
+  :root {
+    --grund: #14162b; --karte: #1f2244; --karte2: #2a2e5c; --text: #f4f1e8;
+    --leise: #a9acc9; --akzent: #ffc94a; --akzent-text: #2b2000; --gut: #6fe0a5; --warn: #ff8f7a;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--grund); color: var(--text);
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px 16px calc(120px + env(safe-area-inset-bottom));
+  }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 30px; margin: 8px 0 4px; letter-spacing: -0.5px; }
+  h1 span { color: var(--akzent); }
+  h2 { font-size: 26px; margin: 0; }
+  p { margin: 8px 0; }
+  .leise { color: var(--leise); font-size: 15px; }
+  button, select, input {
+    font: inherit; color: inherit; border: 0; border-radius: 14px;
+    background: var(--karte2); padding: 12px 16px; min-height: 48px;
+  }
+  button { cursor: pointer; font-weight: 600; }
+  button:active { transform: scale(0.97); }
+  button.haupt { background: var(--akzent); color: var(--akzent-text); }
+  button.klein { min-height: 40px; padding: 6px 12px; font-size: 15px; }
+  button:disabled { opacity: 0.5; }
+  input { width: 100%; background: var(--karte); border: 2px solid var(--karte2); }
+  select { max-width: 100%; }
+  .karte { background: var(--karte); border-radius: 20px; padding: 16px; margin: 12px 0; }
+  .zeile { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .zeile .weit { flex: 1; min-width: 0; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+  .kachel {
+    background: var(--karte); border-radius: 20px; padding: 18px 14px; text-align: left;
+    min-height: 112px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .kachel .zeichen { font-size: 30px; }
+  .kachel .stand { font-size: 13px; color: var(--leise); font-weight: 400; }
+  .kachel.fertig { opacity: 0.55; }
+  .lied { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; }
+  .nummer {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--karte2);
+    display: grid; place-items: center; font-weight: 700; font-size: 19px;
+  }
+  .lied.offen .nummer { background: var(--gut); color: #06301b; }
+  .loesung { font-size: 26px; font-weight: 800; color: var(--akzent); line-height: 1.2; }
+  .balken { height: 6px; border-radius: 3px; background: var(--karte2); overflow: hidden; margin-top: 10px; }
+  .balken i { display: block; height: 100%; width: 0; background: var(--akzent); }
+  #meldung {
+    position: fixed; left: 12px; right: 12px; top: 12px; z-index: 5; max-width: 736px; margin: 0 auto;
+    background: var(--warn); color: #3a0d05; border-radius: 14px; padding: 12px 16px; font-weight: 600;
+  }
+  #meldung:empty { display: none; }
+  #punkte {
+    position: fixed; left: 0; right: 0; bottom: 0; background: #0d0f20; border-top: 1px solid var(--karte2);
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  #punkte .innen { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; overflow-x: auto; }
+  .team { flex: 1; min-width: 130px; background: var(--karte); border-radius: 14px; padding: 8px 10px; }
+  .team b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .team .zahl { font-size: 24px; font-weight: 800; min-width: 34px; text-align: center; }
+  code { background: var(--karte2); padding: 2px 6px; border-radius: 6px; word-break: break-all; }
+  ol { padding-left: 22px; } li { margin: 6px 0; }
+  a { color: var(--akzent); }
+</style>
+</head>
+<body>
+<div id="meldung" role="alert"></div>
+<main id="seite"></main>
+<div id="punkte" hidden><div class="innen"></div></div>
+
+<script src="lieder.js"></script>
+<script>
+"use strict";
+// Client-ID der eigenen Spotify-App. Leer lassen, dann fragt die Seite beim ersten Öffnen danach.
+const CLIENT_ID = "";
+const RECHTE = "user-modify-playback-state user-read-playback-state";
+const ZURUECK = location.origin + location.pathname;
+
+const lager = {
+  lies(k, ersatz) { try { const v = localStorage.getItem("hp_" + k); return v ? JSON.parse(v) : ersatz; } catch { return ersatz; } },
+  schreib(k, v) { localStorage.setItem("hp_" + k, JSON.stringify(v)); },
+  weg(k) { localStorage.removeItem("hp_" + k); },
+};
+let opt = lager.lies("opt", { dauer: 20, start: 0 });
+let stand = lager.lies("stand", { teams: [{ name: "Team 1", punkte: 0 }, { name: "Team 2", punkte: 0 }], offen: {} });
+let uris = lager.lies("uris", {});
+let geraete = [];
+let ansicht = { art: "start" };
+let uhr = null;
+
+const clientId = () => CLIENT_ID || lager.lies("client", "");
+
+// Kleiner Helfer zum Bauen von Elementen: h("button", {class: "haupt", onclick: f}, "Text")
+function h(tag, eig, ...kinder) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(eig || {})) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const k of kinder.flat()) if (k != null && k !== false) e.append(k);
+  return e;
+}
+function melde(text, bleibt) {
+  const m = document.getElementById("meldung");
+  m.textContent = text || "";
+  clearTimeout(melde.t);
+  if (text && !bleibt) melde.t = setTimeout(() => (m.textContent = ""), 7000);
+}
+
+// ---------- Anmeldung bei Spotify (PKCE, ohne Server) ----------
+function zufall(n) {
+  const z = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => z[b % z.length]).join("");
+}
+async function anmelden() {
+  const pruef = zufall(64);
+  sessionStorage.setItem("hp_pruef", pruef);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pruef));
+  const probe = btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const p = new URLSearchParams({
+    client_id: clientId(), response_type: "code", redirect_uri: ZURUECK,
+    code_challenge_method: "S256", code_challenge: probe, scope: RECHTE,
+  });
+  location.href = "https://accounts.spotify.com/authorize?" + p;
+}
+async function holeToken(felder) {
+  const r = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId(), ...felder }),
+  });
+  if (!r.ok) throw new Error("Anmeldung bei Spotify hat nicht geklappt (" + r.status + ").");
+  const j = await r.json();
+  const alt = lager.lies("token", {});
+  lager.schreib("token", {
+    zugang: j.access_token, frisch: j.refresh_token || alt.frisch,
+    bis: Date.now() + (j.expires_in - 60) * 1000,
+  });
+}
+async function zugang() {
+  const t = lager.lies("token", null);
+  if (!t) return null;
+  if (Date.now() < t.bis) return t.zugang;
+  if (!t.frisch) return null;
+  try { await holeToken({ grant_type: "refresh_token", refresh_token: t.frisch }); }
+  catch { lager.weg("token"); return null; }
+  return lager.lies("token", {}).zugang;
+}
+function abmelden() { lager.weg("token"); zeige({ art: "start" }); }
+
+async function spotify(methode, pfad, inhalt) {
+  const z = await zugang();
+  if (!z) { abmelden(); throw new Error("Bitte neu mit Spotify verbinden."); }
+  const r = await fetch("https://api.spotify.com/v1" + pfad, {
+    method: methode, headers: { Authorization: "Bearer " + z, "Content-Type": "application/json" },
+    body: inhalt ? JSON.stringify(inhalt) : undefined,
+  });
+  let j = null;
+  try { j = await r.json(); } catch { /* viele Antworten sind leer */ }
+  return { status: r.status, ok: r.ok, j };
+}
+
+// ---------- Geräte, Suchen, Abspielen ----------
+async function ladeGeraete() {
+  const a = await spotify("GET", "/me/player/devices");
+  geraete = (a.j && a.j.devices) || [];
+  const gemerkt = lager.lies("geraet", "");
+  if (!geraete.some((g) => g.id === gemerkt)) {
+    const aktiv = geraete.find((g) => g.is_active) || geraete[0];
+    lager.schreib("geraet", aktiv ? aktiv.id : "");
+  }
+  return geraete;
+}
+const schluessel = (l) => l.interpret + "|" + l.titel;
+async function findeLied(l) {
+  if (l.uri) return l.uri;
+  if (uris[schluessel(l)]) return uris[schluessel(l)];
+  const kurz = l.titel.replace(/\(.*?\)/g, "").trim();
+  const fragen = [`track:"${kurz}" artist:"${l.interpret}"`, `${kurz} ${l.interpret}`];
+  for (const f of fragen) {
+    const a = await spotify("GET", "/search?type=track&limit=10&q=" + encodeURIComponent(f));
+    const treffer = ((a.j && a.j.tracks && a.j.tracks.items) || []).filter((t) => !/karaoke|tribute|cover/i.test(t.name + " " + t.album.name));
+    const passt = treffer.find((t) => t.artists.some((k) => k.name.toLowerCase().includes(l.interpret.toLowerCase()))) ;
+    const wahl = passt || (f === fragen[1] ? treffer[0] : null);
+    if (wahl) {
+      uris[schluessel(l)] = wahl.uri;
+      lager.schreib("uris", uris);
+      return wahl.uri;
+    }
+  }
+  throw new Error("Dieses Lied habe ich bei Spotify nicht gefunden.");
+}
+async function spiele(l, karte) {
+  melde("");
+  const uri = await findeLied(l);
+  const geraet = lager.lies("geraet", "");
+  const start = (l.start != null ? l.start : opt.start) * 1000;
+  let a = await spotify("PUT", "/me/player/play" + (geraet ? "?device_id=" + geraet : ""), { uris: [uri], position_ms: start });
+  if (a.status === 404) {
+    await ladeGeraete();
+    throw new Error(geraete.length
+      ? "Das gewählte Gerät antwortet nicht. Oben ein anderes wählen."
+      : "Kein Spotify-Gerät gefunden. Öffne Spotify auf dem Gerät, das spielen soll, spiel dort kurz etwas an und tippe dann auf „Geräte suchen“.");
+  }
+  if (a.status === 403) throw new Error("Spotify lässt das nicht zu. Fernsteuern geht nur mit Spotify Premium.");
+  if (!a.ok) throw new Error("Spotify meldet einen Fehler (" + a.status + ").");
+  laufbalken(karte);
+}
+async function stopp() {
+  clearTimeout(uhr); uhr = null;
+  document.querySelectorAll(".balken i").forEach((b) => { b.style.transition = "none"; b.style.width = "0"; });
+  try { await spotify("PUT", "/me/player/pause"); } catch { /* war schon still */ }
+}
+function laufbalken(karte) {
+  clearTimeout(uhr);
+  document.querySelectorAll(".balken i").forEach((b) => { b.style.transition = "none"; b.style.width = "0"; });
+  if (!opt.dauer) return;
+  const b = karte.querySelector(".balken i");
+  if (b) { void b.offsetWidth; b.style.transition = `width ${opt.dauer}s linear`; b.style.width = "100%"; }
+  uhr = setTimeout(stopp, opt.dauer * 1000);
+}
+
+// ---------- Ansichten ----------
+function zeige(neu) {
+  if (neu) ansicht = neu;
+  const seite = document.getElementById("seite");
+  seite.replaceChildren();
+  const verbunden = !!lager.lies("token", null);
+  document.getElementById("punkte").hidden = !verbunden;
+  if (!clientId()) return seite.append(...einrichten());
+  if (!verbunden) return seite.append(...verbinden());
+  zeigePunkte();
+  seite.append(...(ansicht.art === "kategorie" ? kategorie(ansicht.nr) : start()));
+  window.scrollTo(0, 0);
+}
+function kopf() {
+  return h("h1", {}, "Hör", h("span", {}, "probe"));
+}
+function einrichten() {
+  const feld = h("input", { placeholder: "Client-ID einfügen", autocomplete: "off" });
+  return [
+    kopf(),
+    h("p", {}, "Einmalig einrichten: Die Seite braucht eine eigene Spotify-App, damit sie Dein Spotify fernsteuern darf."),
+    h("div", { class: "karte" }, h("ol", {},
+      h("li", {}, "Auf ", h("a", { href: "https://developer.spotify.com/dashboard", target: "_blank", rel: "noopener" }, "developer.spotify.com/dashboard"), " anmelden und „Create app“ wählen."),
+      h("li", {}, "Name und Beschreibung frei wählen. Bei „Redirect URI“ genau das eintragen: ", h("code", {}, ZURUECK)),
+      h("li", {}, "Bei „Which API/SDKs are you planning to use?“ „Web API“ ankreuzen, speichern."),
+      h("li", {}, "Die „Client ID“ der App kopieren und hier einfügen."),
+    )),
+    feld,
+    h("p", {}, h("button", { class: "haupt", onclick: () => {
+      const v = feld.value.trim();
+      if (!/^[0-9a-f]{32}$/i.test(v)) return melde("Das sieht nicht nach einer Client-ID aus (32 Zeichen).");
+      lager.schreib("client", v); zeige();
+    } }, "Speichern")),
+  ];
+}
+function verbinden() {
+  return [
+    kopf(),
+    h("p", {}, "Eine Kategorie, sechs angespielte Lieder: Welches Wort steckt jeweils im Titel oder im Bandnamen?"),
+    h("p", {}, h("button", { class: "haupt", onclick: anmelden }, "Mit Spotify verbinden")),
+    h("p", { class: "leise" }, "Braucht Spotify Premium. Die Seite steuert nur das Abspielen und liest nichts aus Deinem Konto."),
+    !CLIENT_ID && h("p", {}, h("button", { class: "klein", onclick: () => { lager.weg("client"); zeige(); } }, "Client-ID ändern")),
+  ];
+}
+function geraeteZeile() {
+  const wahl = h("select", { "aria-label": "Abspielgerät", onchange: (e) => lager.schreib("geraet", e.target.value) },
+    geraete.length ? geraete.map((g) => h("option", { value: g.id, selected: g.id === lager.lies("geraet", "") }, g.name))
+                   : h("option", { value: "" }, "kein Gerät gefunden"));
+  return h("div", { class: "zeile" },
+    h("span", { class: "leise" }, "Spielt auf"), h("div", { class: "weit" }, wahl),
+    h("button", { class: "klein", onclick: async () => { try { await ladeGeraete(); zeige(); if (!geraete.length) melde("Kein Gerät gefunden. Öffne Spotify dort, wo es spielen soll, und spiel kurz etwas an."); } catch (e) { melde(e.message); } } }, "Geräte suchen"));
+}
+function start() {
+  const kacheln = window.KATEGORIEN.map((k, nr) => {
+    const offen = k.lieder.filter((_, i) => stand.offen[nr + "." + i]).length;
+    return h("button", { class: "kachel" + (offen === k.lieder.length ? " fertig" : ""), onclick: () => zeige({ art: "kategorie", nr }) },
+      h("span", { class: "zeichen" }, k.zeichen),
+      h("span", {}, k.name, h("br"), h("span", { class: "stand" }, offen ? `${offen} von ${k.lieder.length} aufgelöst` : `${k.lieder.length} Lieder`)));
+  });
+  const dauer = h("select", { "aria-label": "Länge", onchange: (e) => { opt.dauer = +e.target.value; lager.schreib("opt", opt); } },
+    [[10, "10 Sekunden"], [20, "20 Sekunden"], [30, "30 Sekunden"], [0, "bis Stopp"]].map(([w, t]) => h("option", { value: w, selected: opt.dauer === w }, t)));
+  const einstieg = h("select", { "aria-label": "Einstieg", onchange: (e) => { opt.start = +e.target.value; lager.schreib("opt", opt); } },
+    [[0, "vom Anfang"], [45, "mittendrin"]].map(([w, t]) => h("option", { value: w, selected: opt.start === w }, t)));
+  return [
+    kopf(),
+    h("div", { class: "karte" }, geraeteZeile()),
+    h("div", { class: "raster" }, kacheln),
+    h("div", { class: "karte" },
+      h("div", { class: "zeile" }, h("span", { class: "leise" }, "Anspielen"), dauer, einstieg),
+      h("p", {}),
+      h("div", { class: "zeile" },
+        h("button", { class: "klein", onclick: teamDazu }, "Team dazu"),
+        stand.teams.length > 1 && h("button", { class: "klein", onclick: () => { stand.teams.pop(); merkeStand(); zeige(); } }, "Team weg"),
+        h("button", { class: "klein", onclick: neuesSpiel }, "Neues Spiel"),
+        h("button", { class: "klein", onclick: abmelden }, "Spotify trennen"))),
+  ];
+}
+function kategorie(nr) {
+  const k = window.KATEGORIEN[nr];
+  const karten = k.lieder.map((l, i) => {
+    const offen = !!stand.offen[nr + "." + i];
+    const karte = h("div", { class: "karte lied" + (offen ? " offen" : "") });
+    const spielKnopf = h("button", { class: offen ? "" : "haupt", onclick: async () => {
+      spielKnopf.disabled = true;
+      try { await spiele(l, karte); } catch (e) { melde(e.message, true); }
+      spielKnopf.disabled = false;
+    } }, "▶ Anspielen");
+    karte.append(
+      h("div", { class: "nummer" }, String(i + 1)),
+      h("div", {},
+        offen && h("div", { class: "loesung" }, l.loesung),
+        offen && h("p", { class: "leise" }, `${l.interpret}: „${l.titel}“ (steckt im ${l.wo === "Band" ? "Bandnamen" : "Titel"})`),
+        h("div", { class: "zeile" },
+          spielKnopf,
+          h("button", { onclick: stopp, "aria-label": "Stopp" }, "■"),
+          h("button", { onclick: () => { stand.offen[nr + "." + i] = !offen; merkeStand(); const y = window.scrollY; zeige(); window.scrollTo(0, y); } }, offen ? "Zudecken" : "Auflösen")),
+        h("div", { class: "balken" }, h("i"))));
+    return karte;
+  });
+  return [
+    h("div", { class: "zeile" },
+      h("button", { class: "klein", onclick: () => { stopp(); zeige({ art: "start" }); } }, "‹ Kategorien"),
+      h("h2", { class: "weit" }, k.zeichen + " " + k.name)),
+    h("p", { class: "leise" }, "Gesucht ist jeweils ein Wort, das zur Kategorie passt."),
+    ...karten,
+  ];
+}
+
+// ---------- Punkte ----------
+function merkeStand() { lager.schreib("stand", stand); }
+function zeigePunkte() {
+  const innen = document.querySelector("#punkte .innen");
+  innen.replaceChildren(...stand.teams.map((t, i) => h("div", { class: "team" },
+    h("b", { onclick: () => { const n = prompt("Name des Teams", t.name); if (n && n.trim()) { t.name = n.trim().slice(0, 30); merkeStand(); zeigePunkte(); } } }, t.name),
+    h("div", { class: "zeile" },
+      h("button", { class: "klein", "aria-label": "Punkt abziehen", onclick: () => { t.punkte = Math.max(0, t.punkte - 1); merkeStand(); zeigePunkte(); } }, "−"),
+      h("span", { class: "zahl" }, String(t.punkte)),
+      h("button", { class: "klein haupt", "aria-label": "Punkt geben", onclick: () => { t.punkte++; merkeStand(); zeigePunkte(); } }, "+")))));
+}
+function teamDazu() {
+  if (stand.teams.length >= 6) return melde("Mehr als sechs Teams passen nicht auf die Leiste.");
+  stand.teams.push({ name: "Team " + (stand.teams.length + 1), punkte: 0 });
+  merkeStand(); zeige();
+}
+function neuesSpiel() {
+  if (!confirm("Punkte auf null setzen und alle Lösungen wieder zudecken?")) return;
+  stand.teams.forEach((t) => (t.punkte = 0));
+  stand.offen = {};
+  merkeStand(); zeige();
+}
+
+// ---------- Los ----------
+(async function los() {
+  const p = new URLSearchParams(location.search);
+  if (p.get("code") || p.get("error")) {
+    history.replaceState(null, "", ZURUECK);
+    if (p.get("error")) melde("Spotify hat die Verbindung abgelehnt.");
+    else {
+      try {
+        await holeToken({ grant_type: "authorization_code", code: p.get("code"), redirect_uri: ZURUECK, code_verifier: sessionStorage.getItem("hp_pruef") || "" });
+      } catch (e) { melde(e.message, true); }
+    }
+  }
+  zeige();
+  if (lager.lies("token", null)) {
+    try { await ladeGeraete(); zeige(); } catch (e) { melde(e.message); }
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# Hörprobe
+
+Musik-Ratespiel für eine Runde am Tisch: Es gibt eine Kategorie (z. B. „Tiere“), dazu
+werden sechs Lieder angespielt. Gesucht ist jeweils das Wort, das zur Kategorie passt
+und im Titel oder im Bandnamen steckt („Eye of the Tiger“ → Tiger).
+
+Die Seite spielt nichts selbst ab. Sie steuert das Spotify des angemeldeten Kontos fern
+(Spotify Connect): Das Lied läuft auf dem Gerät, das oben bei „Spielt auf“ gewählt ist,
+also Handy, Box oder Fernseher. Braucht **Spotify Premium**.
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `index.html` | die ganze Seite: Anmeldung bei Spotify, Gerätewahl, Kategorien, Anspielen, Auflösen, Punkte |
+| `lieder.js` | Kategorien und Lieder; hier wird ergänzt |
+
+Kein Server, keine Datenbank. Punktestand, aufgedeckte Lösungen und die Spotify-Anmeldung
+liegen nur im Browser des jeweiligen Geräts.
+
+## Einrichten (einmalig)
+
+1. Die Seite braucht eine feste Adresse mit `https://`.
+2. Auf <https://developer.spotify.com/dashboard> eine App anlegen, als „Redirect URI“ die
+   Adresse der Seite eintragen (die Seite zeigt sie beim ersten Öffnen an), „Web API“ ankreuzen.
+3. Die „Client ID“ der App in `index.html` bei `CLIENT_ID` eintragen. Bleibt sie leer,
+   fragt die Seite auf jedem Gerät einmal danach. Die Client-ID ist kein Geheimnis.
+4. Sollen andere Spotify-Konten mitspielen dürfen: im Spotify-Dashboard unter
+   „User Management“ eintragen (im Entwicklungsmodus nur wenige Konten).
+
+## Lieder ergänzen
+
+In `lieder.js` eine Kategorie mit sechs Liedern anhängen: `loesung`, `titel`, `interpret`,
+`wo` („Titel“ oder „Band“). Die Seite sucht das Lied beim ersten Anspielen bei Spotify
+und merkt sich den Treffer. Greift die Suche daneben, legt `uri: "spotify:track:…"` die
+Aufnahme fest (in Spotify: Teilen → Songlink kopieren, die Zeichen nach `/track/`).
+`start: 45` lässt ein Lied bei Sekunde 45 einsetzen.
+
+## Stand
+
+2026-12-26: gebaut und im unsichtbaren Browser mit nachgestelltem Spotify durchgespielt.
+Noch nicht mit echtem Spotify-Konto getestet, noch nicht veröffentlicht.
