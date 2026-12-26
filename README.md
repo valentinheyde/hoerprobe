@@ -8,6 +8,14 @@ Die Seite spielt nichts selbst ab. Sie steuert das Spotify des angemeldeten Kont
 (Spotify Connect): Das Lied läuft auf dem Gerät, das oben bei „Spielt auf“ gewählt ist,
 also Handy, Box oder Fernseher. Braucht **Spotify Premium**.
 
+## Zwei Modi
+
+- **Alle raten mit:** Niemand kennt die Lösung, sie erscheint erst nach „Auflösen“.
+- **Mit Spielleitung:** Eine Person bedient das Handy und sieht die Lösungen sofort,
+  die anderen raten. Die Leitung hakt mit „✓ Erraten“ ab.
+
+Umschalten auf der Startseite bei „Modus“; die Wahl merkt sich das Gerät.
+
 ## Aufbau
 
 | Datei | Inhalt |

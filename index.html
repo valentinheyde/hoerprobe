@@ -286,15 +286,22 @@ function start() {
     const offen = k.lieder.filter((_, i) => stand.offen[nr + "." + i]).length;
     return h("button", { class: "kachel" + (offen === k.lieder.length ? " fertig" : ""), onclick: () => zeige({ art: "kategorie", nr }) },
       h("span", { class: "zeichen" }, k.zeichen),
-      h("span", {}, k.name, h("br"), h("span", { class: "stand" }, offen ? `${offen} von ${k.lieder.length} aufgelöst` : `${k.lieder.length} Lieder`)));
+      h("span", {}, k.name, h("br"), h("span", { class: "stand" }, offen ? `${offen} von ${k.lieder.length} ${opt.leitung ? "erraten" : "aufgelöst"}` : `${k.lieder.length} Lieder`)));
   });
   const dauer = h("select", { "aria-label": "Länge", onchange: (e) => { opt.dauer = +e.target.value; lager.schreib("opt", opt); } },
     [[10, "10 Sekunden"], [20, "20 Sekunden"], [30, "30 Sekunden"], [0, "bis Stopp"]].map(([w, t]) => h("option", { value: w, selected: opt.dauer === w }, t)));
   const einstieg = h("select", { "aria-label": "Einstieg", onchange: (e) => { opt.start = +e.target.value; lager.schreib("opt", opt); } },
     [[0, "vom Anfang"], [45, "mittendrin"]].map(([w, t]) => h("option", { value: w, selected: opt.start === w }, t)));
+  const modus = h("select", { "aria-label": "Modus", onchange: (e) => { opt.leitung = e.target.value === "1"; lager.schreib("opt", opt); zeige(); } },
+    [["0", "Alle raten mit"], ["1", "Mit Spielleitung"]].map(([w, t]) => h("option", { value: w, selected: (opt.leitung ? "1" : "0") === w }, t)));
   return [
     kopf(),
     h("div", { class: "karte" }, geraeteZeile()),
+    h("div", { class: "karte" },
+      h("div", { class: "zeile" }, h("span", { class: "leise" }, "Modus"), h("div", { class: "weit" }, modus)),
+      h("p", { class: "leise" }, opt.leitung
+        ? "Du leitest: Das Handy zeigt Dir die Lösungen sofort, die anderen raten. Du hakst ab, was erraten wurde."
+        : "Niemand kennt die Lösung: Sie erscheint erst, wenn jemand auf „Auflösen“ tippt.")),
     h("div", { class: "raster" }, kacheln),
     h("div", { class: "karte" },
       h("div", { class: "zeile" }, h("span", { class: "leise" }, "Anspielen"), dauer, einstieg),
@@ -319,12 +326,12 @@ function kategorie(nr) {
     karte.append(
       h("div", { class: "nummer" }, String(i + 1)),
       h("div", {},
-        offen && h("div", { class: "loesung" }, l.loesung),
-        offen && h("p", { class: "leise" }, `${l.interpret}: „${l.titel}“ (steckt im ${l.wo === "Band" ? "Bandnamen" : "Titel"})`),
+        (offen || opt.leitung) && h("div", { class: "loesung" }, l.loesung),
+        (offen || opt.leitung) && h("p", { class: "leise" }, `${l.interpret}: „${l.titel}“ (steckt im ${l.wo === "Band" ? "Bandnamen" : "Titel"})`),
         h("div", { class: "zeile" },
           spielKnopf,
           h("button", { onclick: stopp, "aria-label": "Stopp" }, "■"),
-          h("button", { onclick: () => { stand.offen[nr + "." + i] = !offen; merkeStand(); const y = window.scrollY; zeige(); window.scrollTo(0, y); } }, offen ? "Zudecken" : "Auflösen")),
+          h("button", { onclick: () => { stand.offen[nr + "." + i] = !offen; merkeStand(); const y = window.scrollY; zeige(); window.scrollTo(0, y); } }, opt.leitung ? (offen ? "Doch nicht" : "✓ Erraten") : (offen ? "Zudecken" : "Auflösen"))),
         h("div", { class: "balken" }, h("i"))));
     return karte;
   });
@@ -332,7 +339,7 @@ function kategorie(nr) {
     h("div", { class: "zeile" },
       h("button", { class: "klein", onclick: () => { stopp(); zeige({ art: "start" }); } }, "‹ Kategorien"),
       h("h2", { class: "weit" }, k.zeichen + " " + k.name)),
-    h("p", { class: "leise" }, "Gesucht ist jeweils ein Wort, das zur Kategorie passt."),
+    h("p", { class: "leise" }, opt.leitung ? "Nur für Dich: Die Lösungen stehen schon da. Sag den anderen nur die Kategorie." : "Gesucht ist jeweils ein Wort, das zur Kategorie passt."),
     ...karten,
   ];
 }
@@ -354,7 +361,7 @@ function teamDazu() {
   merkeStand(); zeige();
 }
 function neuesSpiel() {
-  if (!confirm("Punkte auf null setzen und alle Lösungen wieder zudecken?")) return;
+  if (!confirm("Punkte auf null setzen und alle Lieder wieder auf Anfang?")) return;
   stand.teams.forEach((t) => (t.punkte = 0));
   stand.offen = {};
   merkeStand(); zeige();
