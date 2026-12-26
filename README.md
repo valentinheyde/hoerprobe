@@ -8,6 +8,11 @@ Die Seite spielt nichts selbst ab. Sie steuert das Spotify des angemeldeten Kont
 (Spotify Connect): Das Lied läuft auf dem Gerät, das oben bei „Spielt auf“ gewählt ist,
 also Handy, Box oder Fernseher. Braucht **Spotify Premium**.
 
+Mit der Wahl „Dieses Gerät (im Browser)“ spielt die Seite selbst ab (Spotify Web Playback
+SDK): Der Ton kommt dann aus dem Gerät, auf dem die Seite offen ist, ohne Spotify-App.
+Dafür braucht die Anmeldung zusätzlich die Rechte `streaming`, `user-read-email` und
+`user-read-private`; wer vorher schon verbunden war, verbindet einmal neu.
+
 ## Zwei Modi
 
 - **Alle raten mit:** Niemand kennt die Lösung, sie erscheint erst nach „Auflösen“.

@@ -82,7 +82,9 @@
 "use strict";
 // Client-ID der eigenen Spotify-App. Leer lassen, dann fragt die Seite beim ersten Öffnen danach.
 const CLIENT_ID = "dc1d063377b04b4cbba87c09c41a8bc8";
-const RECHTE = "user-modify-playback-state user-read-playback-state";
+// streaming, user-read-email und user-read-private verlangt Spotify für das Abspielen im Browser.
+const RECHTE = "user-modify-playback-state user-read-playback-state streaming user-read-email user-read-private";
+const BROWSERNAME = "Hörprobe (Browser)";
 const ZURUECK = location.origin + location.pathname;
 
 const lager = {
@@ -143,7 +145,7 @@ async function holeToken(felder) {
   const alt = lager.lies("token", {});
   lager.schreib("token", {
     zugang: j.access_token, frisch: j.refresh_token || alt.frisch,
-    bis: Date.now() + (j.expires_in - 60) * 1000,
+    bis: Date.now() + (j.expires_in - 60) * 1000, rechte: j.scope || alt.rechte || "",
   });
 }
 async function zugang() {
@@ -172,13 +174,49 @@ async function spotify(methode, pfad, inhalt) {
 // ---------- Geräte, Suchen, Abspielen ----------
 async function ladeGeraete() {
   const a = await spotify("GET", "/me/player/devices");
-  geraete = (a.j && a.j.devices) || [];
+  geraete = ((a.j && a.j.devices) || []).filter((g) => g.name !== BROWSERNAME);
   const gemerkt = lager.lies("geraet", "");
-  if (!geraete.some((g) => g.id === gemerkt)) {
+  if (gemerkt !== "browser" && !geraete.some((g) => g.id === gemerkt)) {
     const aktiv = geraete.find((g) => g.is_active) || geraete[0];
     lager.schreib("geraet", aktiv ? aktiv.id : "");
   }
   return geraete;
+}
+// ---------- Abspielen direkt im Browser dieses Geräts (Spotify Web Playback SDK) ----------
+let spieler = null, browserId = "", browserBereit = null;
+const darfStreamen = () => /\bstreaming\b/.test(lager.lies("token", {}).rechte || "");
+function starteBrowser() {
+  if (browserBereit) return browserBereit;
+  browserBereit = new Promise((ok, nein) => {
+    const scheitert = (text) => { clearTimeout(zeit); nein(new Error(text)); };
+    const zeit = setTimeout(() => scheitert("Der Player im Browser meldet sich nicht. Seite neu laden und noch einmal versuchen."), 15000);
+    const bauen = () => {
+      spieler = new Spotify.Player({ name: BROWSERNAME, volume: 1, getOAuthToken: (cb) => zugang().then((z) => cb(z || "")) });
+      spieler.addListener("ready", ({ device_id }) => { browserId = device_id; clearTimeout(zeit); ok(device_id); });
+      spieler.addListener("not_ready", () => { browserId = ""; });
+      spieler.addListener("initialization_error", () => scheitert("Dieser Browser kann Spotify nicht selbst abspielen. Wähle oben ein anderes Gerät."));
+      spieler.addListener("authentication_error", () => scheitert("Spotify erlaubt das Abspielen im Browser noch nicht. Einmal „Spotify trennen“ und neu verbinden."));
+      spieler.addListener("account_error", () => scheitert("Abspielen im Browser geht nur mit Spotify Premium."));
+      spieler.addListener("autoplay_failed", () => melde("Der Browser hat den Ton blockiert. Tippe noch einmal auf „Anspielen“."));
+      spieler.connect();
+    };
+    if (window.Spotify) bauen();
+    else {
+      window.onSpotifyWebPlaybackSDKReady = bauen;
+      document.head.append(h("script", { src: "https://sdk.scdn.co/spotify-player.js" }));
+    }
+  });
+  browserBereit.catch(() => { browserBereit = null; });
+  return browserBereit;
+}
+function waehleBrowser() {
+  lager.schreib("geraet", "browser");
+  if (!darfStreamen()) {
+    if (confirm("Damit der Ton aus diesem Gerät kommt, braucht die Seite eine erweiterte Freigabe von Spotify. Jetzt neu verbinden?")) anmelden();
+    else { lager.schreib("geraet", ""); zeige(); }
+    return;
+  }
+  starteBrowser().catch((e) => melde(e.message, true));
 }
 const schluessel = (l) => l.interpret + "|" + l.titel;
 async function findeLied(l) {
@@ -202,9 +240,14 @@ async function findeLied(l) {
 async function spiele(l, karte) {
   melde("");
   const uri = await findeLied(l);
-  const geraet = lager.lies("geraet", "");
+  let geraet = lager.lies("geraet", "");
+  const imBrowser = geraet === "browser";
+  if (imBrowser) geraet = browserId || await starteBrowser();
   const start = (l.start != null ? l.start : opt.start) * 1000;
-  let a = await spotify("PUT", "/me/player/play" + (geraet ? "?device_id=" + geraet : ""), { uris: [uri], position_ms: start });
+  const los = () => spotify("PUT", "/me/player/play" + (geraet ? "?device_id=" + geraet : ""), { uris: [uri], position_ms: start });
+  let a = await los();
+  if (a.status === 404 && imBrowser) { await new Promise((r) => setTimeout(r, 1500)); a = await los(); }
+  if (a.status === 404 && imBrowser) throw new Error("Der Player im Browser ist noch nicht bereit. Tippe gleich noch einmal auf „Anspielen“.");
   if (a.status === 404) {
     await ladeGeraete();
     throw new Error(geraete.length
@@ -214,6 +257,10 @@ async function spiele(l, karte) {
   if (a.status === 403) throw new Error("Spotify lässt das nicht zu. Fernsteuern geht nur mit Spotify Premium.");
   if (!a.ok) throw new Error("Spotify meldet einen Fehler (" + a.status + ").");
   laufbalken(karte);
+  // Auf Handys bleibt der Browser-Player manchmal pausiert stehen: dann anschieben.
+  if (imBrowser && spieler) setTimeout(async () => {
+    try { const z = await spieler.getCurrentState(); if (z && z.paused && uhr) await spieler.resume(); } catch { /* egal */ }
+  }, 1500);
 }
 async function stopp() {
   clearTimeout(uhr); uhr = null;
@@ -269,17 +316,19 @@ function verbinden() {
     kopf(),
     h("p", {}, "Eine Kategorie, sechs angespielte Lieder: Welches Wort steckt jeweils im Titel oder im Bandnamen?"),
     h("p", {}, h("button", { class: "haupt", onclick: anmelden }, "Mit Spotify verbinden")),
-    h("p", { class: "leise" }, "Braucht Spotify Premium. Die Seite steuert nur das Abspielen und liest nichts aus Deinem Konto."),
+    h("p", { class: "leise" }, "Braucht Spotify Premium. Die Seite steuert nur das Abspielen. Spotify fragt dabei auch nach Zugriff auf Deine Kontodaten, weil es das fürs Abspielen im Browser verlangt; die Seite liest sie nicht aus."),
     !CLIENT_ID && h("p", {}, h("button", { class: "klein", onclick: () => { lager.weg("client"); zeige(); } }, "Client-ID ändern")),
   ];
 }
 function geraeteZeile() {
-  const wahl = h("select", { "aria-label": "Abspielgerät", onchange: (e) => lager.schreib("geraet", e.target.value) },
-    geraete.length ? geraete.map((g) => h("option", { value: g.id, selected: g.id === lager.lies("geraet", "") }, g.name))
-                   : h("option", { value: "" }, "kein Gerät gefunden"));
+  const gemerkt = lager.lies("geraet", "");
+  const wahl = h("select", { "aria-label": "Abspielgerät", onchange: (e) => { if (e.target.value === "browser") waehleBrowser(); else lager.schreib("geraet", e.target.value); } },
+    geraete.map((g) => h("option", { value: g.id, selected: g.id === gemerkt }, g.name)),
+    !geraete.length && gemerkt !== "browser" && h("option", { value: "", selected: true }, "bitte wählen"),
+    h("option", { value: "browser", selected: gemerkt === "browser" }, "Dieses Gerät (im Browser)"));
   return h("div", { class: "zeile" },
     h("span", { class: "leise" }, "Spielt auf"), h("div", { class: "weit" }, wahl),
-    h("button", { class: "klein", onclick: async () => { try { await ladeGeraete(); zeige(); if (!geraete.length) melde("Kein Gerät gefunden. Öffne Spotify dort, wo es spielen soll, und spiel kurz etwas an."); } catch (e) { melde(e.message); } } }, "Geräte suchen"));
+    h("button", { class: "klein", onclick: async () => { try { await ladeGeraete(); zeige(); if (!geraete.length) melde("Kein anderes Gerät gefunden. Öffne Spotify dort, wo es spielen soll, und spiel kurz etwas an. Oder wähle „Dieses Gerät (im Browser)“."); } catch (e) { melde(e.message); } } }, "Geräte suchen"));
 }
 function start() {
   const kacheln = window.KATEGORIEN.map((k, nr) => {
@@ -320,6 +369,7 @@ function kategorie(nr) {
     const karte = h("div", { class: "karte lied" + (offen ? " offen" : "") });
     const spielKnopf = h("button", { class: offen ? "" : "haupt", onclick: async () => {
       spielKnopf.disabled = true;
+      if (spieler && lager.lies("geraet", "") === "browser") spieler.activateElement();
       try { await spiele(l, karte); } catch (e) { melde(e.message, true); }
       spielKnopf.disabled = false;
     } }, "▶ Anspielen");
@@ -382,6 +432,7 @@ function neuesSpiel() {
   zeige();
   if (lager.lies("token", null)) {
     try { await ladeGeraete(); zeige(); } catch (e) { melde(e.message); }
+    if (lager.lies("geraet", "") === "browser" && darfStreamen()) starteBrowser().catch((e) => melde(e.message, true));
   }
 })();
 </script>
