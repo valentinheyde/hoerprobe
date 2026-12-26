@@ -45,12 +45,24 @@
   .kachel .zeichen { font-size: 30px; }
   .kachel .stand { font-size: 13px; color: var(--leise); font-weight: 400; }
   .kachel.fertig { opacity: 0.55; }
-  .lied { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; }
   .nummer {
     width: 44px; height: 44px; border-radius: 50%; background: var(--karte2);
     display: grid; place-items: center; font-weight: 700; font-size: 19px;
   }
-  .lied.offen .nummer { background: var(--gut); color: #06301b; }
+  button.nummer { padding: 0; min-height: 44px; }
+  .nummer.fertig { background: var(--gut); color: #06301b; }
+  .nummer.jetzt { outline: 3px solid var(--akzent); outline-offset: 2px; }
+  .reihe { display: flex; gap: 10px; justify-content: center; margin: 18px 0 6px; flex-wrap: wrap; }
+  .fokus { text-align: center; padding: 22px 16px; }
+  .fokus .zaehler { color: var(--leise); font-size: 15px; margin: 0 0 10px; }
+  .spielen { display: flex; gap: 10px; justify-content: center; margin-top: 6px; }
+  .spielen .gross { font-size: 22px; min-height: 76px; padding: 12px 34px; border-radius: 38px; }
+  .spielen .halt { min-height: 76px; min-width: 76px; border-radius: 38px; font-size: 20px; }
+  .tipps { display: grid; gap: 8px; margin: 16px 0 0; text-align: left; }
+  .tipp { background: var(--karte2); border-radius: 14px; padding: 12px 14px; min-height: 48px; width: 100%; text-align: left; font-weight: 400; }
+  .tipp b { color: var(--akzent); margin-right: 8px; }
+  .tipp.zu { color: var(--leise); }
+  .unten { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .loesung { font-size: 26px; font-weight: 800; color: var(--akzent); line-height: 1.2; }
   .balken { height: 6px; border-radius: 3px; background: var(--karte2); overflow: hidden; margin-top: 10px; }
   .balken i { display: block; height: 100%; width: 0; background: var(--akzent); }
@@ -94,10 +106,12 @@ const lager = {
 };
 let opt = lager.lies("opt", { dauer: 20, start: 0 });
 let stand = lager.lies("stand", { teams: [{ name: "Team 1", punkte: 0 }, { name: "Team 2", punkte: 0 }], offen: {} });
+if (stand.fassung !== window.FASSUNG) { stand.offen = {}; stand.tipps = {}; stand.fassung = window.FASSUNG; lager.schreib("stand", stand); }
+stand.tipps = stand.tipps || {};
 let uris = lager.lies("uris", {});
 let geraete = [];
 let ansicht = { art: "start" };
-let uhr = null;
+let uhr = null, laeuft = false;
 
 const clientId = () => CLIENT_ID || lager.lies("client", "");
 
@@ -256,15 +270,18 @@ async function spiele(l, karte) {
   }
   if (a.status === 403) throw new Error("Spotify lässt das nicht zu. Fernsteuern geht nur mit Spotify Premium.");
   if (!a.ok) throw new Error("Spotify meldet einen Fehler (" + a.status + ").");
+  laeuft = true;
   laufbalken(karte);
   // Auf Handys bleibt der Browser-Player manchmal pausiert stehen: dann anschieben.
   if (imBrowser && spieler) setTimeout(async () => {
-    try { const z = await spieler.getCurrentState(); if (z && z.paused && uhr) await spieler.resume(); } catch { /* egal */ }
+    try { const z = await spieler.getCurrentState(); if (z && z.paused && laeuft) await spieler.resume(); } catch { /* egal */ }
   }, 1500);
 }
 async function stopp() {
   clearTimeout(uhr); uhr = null;
   document.querySelectorAll(".balken i").forEach((b) => { b.style.transition = "none"; b.style.width = "0"; });
+  if (!laeuft) return;
+  laeuft = false;
   try { await spotify("PUT", "/me/player/pause"); } catch { /* war schon still */ }
 }
 function laufbalken(karte) {
@@ -286,7 +303,7 @@ function zeige(neu) {
   if (!clientId()) return seite.append(...einrichten());
   if (!verbunden) return seite.append(...verbinden());
   zeigePunkte();
-  seite.append(...(ansicht.art === "kategorie" ? kategorie(ansicht.nr) : start()));
+  seite.append(...(ansicht.art === "kategorie" ? kategorie(ansicht.nr, ansicht.lied || 0) : start()));
   window.scrollTo(0, 0);
 }
 function kopf() {
@@ -333,7 +350,7 @@ function geraeteZeile() {
 function start() {
   const kacheln = window.KATEGORIEN.map((k, nr) => {
     const offen = k.lieder.filter((_, i) => stand.offen[nr + "." + i]).length;
-    return h("button", { class: "kachel" + (offen === k.lieder.length ? " fertig" : ""), onclick: () => zeige({ art: "kategorie", nr }) },
+    return h("button", { class: "kachel" + (offen === k.lieder.length ? " fertig" : ""), onclick: () => zeige({ art: "kategorie", nr, lied: Math.max(0, k.lieder.findIndex((_, i) => !stand.offen[nr + "." + i])) }) },
       h("span", { class: "zeichen" }, k.zeichen),
       h("span", {}, k.name, h("br"), h("span", { class: "stand" }, offen ? `${offen} von ${k.lieder.length} ${opt.leitung ? "erraten" : "aufgelöst"}` : `${k.lieder.length} Lieder`)));
   });
@@ -362,35 +379,41 @@ function start() {
         h("button", { class: "klein", onclick: abmelden }, "Spotify trennen"))),
   ];
 }
-function kategorie(nr) {
-  const k = window.KATEGORIEN[nr];
-  const karten = k.lieder.map((l, i) => {
-    const offen = !!stand.offen[nr + "." + i];
-    const karte = h("div", { class: "karte lied" + (offen ? " offen" : "") });
-    const spielKnopf = h("button", { class: offen ? "" : "haupt", onclick: async () => {
-      spielKnopf.disabled = true;
-      if (spieler && lager.lies("geraet", "") === "browser") spieler.activateElement();
-      try { await spiele(l, karte); } catch (e) { melde(e.message, true); }
-      spielKnopf.disabled = false;
-    } }, "▶ Anspielen");
-    karte.append(
-      h("div", { class: "nummer" }, String(i + 1)),
-      h("div", {},
-        (offen || opt.leitung) && h("div", { class: "loesung" }, l.loesung),
-        (offen || opt.leitung) && h("p", { class: "leise" }, `${l.interpret}: „${l.titel}“ (steckt im ${l.wo === "Band" ? "Bandnamen" : "Titel"})`),
-        h("div", { class: "zeile" },
-          spielKnopf,
-          h("button", { onclick: stopp, "aria-label": "Stopp" }, "■"),
-          h("button", { onclick: () => { stand.offen[nr + "." + i] = !offen; merkeStand(); const y = window.scrollY; zeige(); window.scrollTo(0, y); } }, opt.leitung ? (offen ? "Doch nicht" : "✓ Erraten") : (offen ? "Zudecken" : "Auflösen"))),
-        h("div", { class: "balken" }, h("i"))));
-    return karte;
-  });
+const WO = { Titel: "Steckt im Titel", Band: "Steckt im Bandnamen", Interpret: "Steckt im Namen des Interpreten", Songtext: "Kommt im Songtext vor" };
+function kategorie(nr, i) {
+  const k = window.KATEGORIEN[nr], l = k.lieder[i], ort = nr + "." + i;
+  const offen = !!stand.offen[ort], sieht = offen || !!opt.leitung;
+  const tipps = sieht ? 2 : (stand.tipps[ort] || 0);
+  const letztes = i === k.lieder.length - 1;
+  const gehe = (ziel) => { stopp(); zeige(ziel); };
+  const karte = h("div", { class: "karte fokus" });
+  const spielKnopf = h("button", { class: "haupt gross", onclick: async () => {
+    spielKnopf.disabled = true;
+    if (spieler && lager.lies("geraet", "") === "browser") spieler.activateElement();
+    try { await spiele(l, karte); } catch (e) { melde(e.message, true); }
+    spielKnopf.disabled = false;
+  } }, "▶ Anspielen");
+  const tipp = (n, text) => tipps >= n
+    ? h("div", { class: "tipp" }, h("b", {}, "Tipp " + n), text)
+    : h("button", { class: "tipp zu", disabled: tipps < n - 1, onclick: () => { stand.tipps[ort] = n; merkeStand(); zeige(); } }, h("b", {}, "Tipp " + n), "antippen zum Aufdecken");
+  karte.append(...[
+    h("p", { class: "zaehler" }, `Lied ${i + 1} von ${k.lieder.length}` + (opt.leitung ? " · nur für Dich sichtbar" : "")),
+    sieht && h("div", { class: "loesung" }, l.loesung),
+    sieht && h("p", { class: "leise" }, `${l.interpret}: „${l.titel}“`),
+    h("div", { class: "spielen" }, spielKnopf, h("button", { class: "halt", onclick: stopp, "aria-label": "Stopp" }, "■")),
+    h("div", { class: "balken" }, h("i")),
+    h("div", { class: "tipps" }, tipp(1, WO[l.wo] || l.wo), tipp(2, l.tipp)),
+    h("div", { class: "unten" },
+      h("button", { onclick: () => { stand.offen[ort] = !offen; merkeStand(); zeige(); } }, opt.leitung ? (offen ? "Doch nicht" : "✓ Erraten") : (offen ? "Zudecken" : "Auflösen")),
+      h("button", { class: offen ? "haupt" : "", onclick: () => gehe(letztes ? { art: "start" } : { art: "kategorie", nr, lied: i + 1 }) }, letztes ? "Fertig ✓" : "Weiter ›"))].filter(Boolean));
   return [
     h("div", { class: "zeile" },
-      h("button", { class: "klein", onclick: () => { stopp(); zeige({ art: "start" }); } }, "‹ Kategorien"),
+      h("button", { class: "klein", onclick: () => gehe({ art: "start" }) }, "‹ Kategorien"),
       h("h2", { class: "weit" }, k.zeichen + " " + k.name)),
-    h("p", { class: "leise" }, opt.leitung ? "Nur für Dich: Die Lösungen stehen schon da. Sag den anderen nur die Kategorie." : "Gesucht ist jeweils ein Wort, das zur Kategorie passt."),
-    ...karten,
+    h("div", { class: "reihe" }, k.lieder.map((_, n) => h("button", {
+      class: "nummer" + (stand.offen[nr + "." + n] ? " fertig" : "") + (n === i ? " jetzt" : ""),
+      "aria-label": "Lied " + (n + 1), onclick: () => gehe({ art: "kategorie", nr, lied: n }) }, String(n + 1)))),
+    karte,
   ];
 }
 
@@ -413,7 +436,7 @@ function teamDazu() {
 function neuesSpiel() {
   if (!confirm("Punkte auf null setzen und alle Lieder wieder auf Anfang?")) return;
   stand.teams.forEach((t) => (t.punkte = 0));
-  stand.offen = {};
+  stand.offen = {}; stand.tipps = {};
   merkeStand(); zeige();
 }
 

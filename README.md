@@ -41,13 +41,23 @@ liegen nur im Browser des jeweiligen Geräts.
 4. Sollen andere Spotify-Konten mitspielen dürfen: im Spotify-Dashboard unter
    „User Management“ eintragen (im Entwicklungsmodus nur wenige Konten).
 
+## Ablauf einer Kategorie
+
+Immer ein Lied im Fokus: anspielen, bei Bedarf Tipp 1 (wo das Wort steckt) und Tipp 2
+(eine Umschreibung) aufdecken, auflösen, weiter zum nächsten. Über die Nummern oben
+springt man zu einem bestimmten Lied.
+
 ## Lieder ergänzen
 
 In `lieder.js` eine Kategorie mit sechs Liedern anhängen: `loesung`, `titel`, `interpret`,
-`wo` („Titel“ oder „Band“). Die Seite sucht das Lied beim ersten Anspielen bei Spotify
-und merkt sich den Treffer. Greift die Suche daneben, legt `uri: "spotify:track:…"` die
-Aufnahme fest (in Spotify: Teilen → Songlink kopieren, die Zeichen nach `/track/`).
-`start: 45` lässt ein Lied bei Sekunde 45 einsetzen.
+`wo` („Titel“, „Band“, „Interpret“ oder „Songtext“, wird Tipp 1) und `tipp` (Umschreibung,
+wird Tipp 2). Die Kategorien sollen um die Ecke gedacht sein: ein Thema, zu dem die
+Lösungen erst über Bandnamen, Songtext oder Übersetzung passen, keine Schubladen wie
+„Vornamen“. Die Seite sucht das Lied beim ersten Anspielen bei Spotify und merkt sich den
+Treffer. Greift die Suche daneben, legt `uri: "spotify:track:…"` die Aufnahme fest (in
+Spotify: Teilen → Songlink kopieren, die Zeichen nach `/track/`). `start: 45` lässt ein
+Lied bei Sekunde 45 einsetzen. Werden Kategorien ersetzt oder umsortiert, `FASSUNG` oben
+in der Datei hochzählen.
 
 ## Stand
 
