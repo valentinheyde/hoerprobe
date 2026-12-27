@@ -50,16 +50,23 @@ springt man zu einem bestimmten Lied.
 ## Lieder ergänzen
 
 In `lieder.js` eine Kategorie mit sechs Liedern anhängen: `loesung`, `titel`, `interpret`,
-`wo` („Titel“, „Band“, „Interpret“ oder „Songtext“, wird Tipp 1) und `tipp` (Umschreibung,
+`wo` („Titel“, „Band“, „Interpret“ oder „Songtext“, wird Tipp 1; ein eigener Satz geht auch,
+z. B. „Gesucht ist der Film, in dem das Lied läuft“) und `tipp` (Umschreibung,
 wird Tipp 2). Die Kategorien sollen um die Ecke gedacht sein: ein Thema, zu dem die
 Lösungen erst über Bandnamen, Songtext oder Übersetzung passen, keine Schubladen wie
 „Vornamen“. Die Seite sucht das Lied beim ersten Anspielen bei Spotify und merkt sich den
 Treffer. Greift die Suche daneben, legt `uri: "spotify:track:…"` die Aufnahme fest (in
 Spotify: Teilen → Songlink kopieren, die Zeichen nach `/track/`). `start: 45` lässt ein
 Lied bei Sekunde 45 einsetzen. Werden Kategorien ersetzt oder umsortiert, `FASSUNG` oben
-in der Datei hochzählen.
+in der Datei hochzählen. Wird nur hinten angehängt, bleibt `FASSUNG` stehen.
+
+Themen dürfen wiederkommen („Auf der Arche, zweite Fuhre“), Lieder nicht. Gemischt wird quer
+durch: Hits der 80er und 90er, Neue Deutsche Welle, deutscher Rap, Schlager.
 
 ## Stand
+
+2026-12-27: 33 Kategorien angehängt, jetzt 48 Kategorien mit 288 Liedern. Die neuen Lieder
+sind noch nicht gegen das echte Spotify geprüft; findet die Suche eine falsche Aufnahme, `uri` setzen.
 
 2026-12-26: gebaut und im unsichtbaren Browser mit nachgestelltem Spotify durchgespielt.
 Noch nicht mit echtem Spotify-Konto getestet.
